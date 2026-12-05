@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# Canonical durable identity: ASCII digits only, no leading zero.
+SUBJECT_RE = re.compile(r"github:[1-9][0-9]*", re.ASCII)
 
 
 class Settings(BaseSettings):
@@ -36,6 +41,12 @@ class Settings(BaseSettings):
     # straight out of the environment, which a comma-separated value fails.
     allowed_github_logins_raw: str = Field(default="", alias="ALLOWED_GITHUB_LOGINS")
 
+    # AUTH_MODE=external only: "github:<numeric id>" subjects allowed to use
+    # the server. The numeric GitHub ID is the durable identity; logins can be
+    # renamed and then reused by another account, so they are never used here.
+    # Raw string for the same reason as above.
+    allowed_subjects_raw: str = Field(default="", alias="GARMIN_ALLOWED_SUBJECTS")
+
     # Stable signing key for the tokens FastMCP issues to clients. Without it
     # a fresh key is generated per process, so every restart silently logs
     # every client out.
@@ -61,6 +72,13 @@ class Settings(BaseSettings):
                     "when AUTH_MODE=proxy."
                 )
         else:
+            if self.allowed_github_logins_raw.strip():
+                raise ValueError(
+                    "ALLOWED_GITHUB_LOGINS is not supported with AUTH_MODE=external: "
+                    "logins can be renamed and reused. Set GARMIN_ALLOWED_SUBJECTS "
+                    "to numeric GitHub IDs instead, e.g. github:12345."
+                )
+            _ = self.allowed_subjects  # fail at startup on malformed entries
             if not self.auth_issuer.startswith("https://"):
                 raise ValueError("AUTH_ISSUER (https URL) is required when AUTH_MODE=external.")
             self.auth_issuer = self.auth_issuer.rstrip("/")
@@ -75,6 +93,16 @@ class Settings(BaseSettings):
             for item in self.allowed_github_logins_raw.split(",")
             if item.strip()
         ]
+
+    @property
+    def allowed_subjects(self) -> frozenset[str]:
+        entries = [i.strip() for i in self.allowed_subjects_raw.split(",") if i.strip()]
+        bad = [e for e in entries if not SUBJECT_RE.fullmatch(e)]
+        if bad:
+            raise ValueError(
+                f"GARMIN_ALLOWED_SUBJECTS entries must look like github:<numeric id>, got {bad!r}"
+            )
+        return frozenset(entries)
 
     @property
     def token_dir(self) -> Path:

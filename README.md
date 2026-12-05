@@ -128,6 +128,7 @@ Both then send you through GitHub to sign in.
 | `BASE_URL` | Public URL of this server, no trailing slash |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth app credentials |
 | `ALLOWED_GITHUB_LOGINS` | Comma-separated logins permitted to connect |
+| `GARMIN_ALLOWED_SUBJECTS` | `AUTH_MODE=external` only: comma-separated `github:<numeric id>` permitted to connect |
 | `JWT_SIGNING_KEY` | Stable key for client tokens; unset means clients are signed out on restart |
 | `DATA_DIR` | Where Garmin tokens live (default `/data`) |
 | `GARMIN_EMAIL` / `GARMIN_PASSWORD` | Optional, only to pre-fill the interactive login |
@@ -153,8 +154,19 @@ MIT
 By default the server runs its own GitHub login (`AUTH_MODE=proxy`). With
 `AUTH_MODE=external` and `AUTH_ISSUER=https://auth.example.com` it only
 verifies RS256 JWTs from a shared authorization server (JWKS at
-`<issuer>/jwks.json`, issuer and audience `<BASE_URL>/mcp` checked) and
-advertises it through RFC 9728 protected resource metadata. A token issued for
-another server is rejected. `ALLOWED_GITHUB_LOGINS` still applies, using the
-`login` claim. Switch back with `AUTH_MODE=proxy`. Infrastructure lives in
-PilarJ/mcp-servers (`auth/`).
+`<issuer>/jwks.json`) and advertises it through RFC 9728 protected resource
+metadata. A token is accepted only if it is signed by the issuer's key and
+carries `iss` equal to `AUTH_ISSUER`, `aud` equal to `<BASE_URL>/mcp` (or
+`AUTH_AUDIENCE`), a future `exp`, and `sub` of the form `github:<numeric id>`.
+A token for another server, without `sub`, or with a login or non-numeric ID
+as `sub` is rejected.
+
+Who may connect is decided only by `GARMIN_ALLOWED_SUBJECTS`, a comma-separated
+list of `github:<numeric id>` values (find an ID with
+`curl https://api.github.com/users/<login>`). The numeric ID is durable; a
+login can be renamed and then taken by someone else, so `ALLOWED_GITHUB_LOGINS`
+is rejected at startup in this mode and the optional `github_login` claim is
+never used for authorization. An empty list denies everyone. Requires
+`fastmcp>=3.4.9`, the first release that rate-limits JWKS refreshes. Switch
+back with `AUTH_MODE=proxy`. Infrastructure lives in PilarJ/mcp-servers
+(`auth/`).

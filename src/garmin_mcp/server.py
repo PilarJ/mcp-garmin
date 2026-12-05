@@ -8,7 +8,7 @@ from fastmcp import FastMCP
 from fastmcp.server.auth.providers.github import GitHubProvider
 
 from . import routes, tools
-from .auth import GitHubAllowlistMiddleware, build_external_auth
+from .auth import GitHubAllowlistMiddleware, SubjectAllowlistMiddleware, build_external_auth
 from .client import GarminClient
 from .settings import Settings, load_settings
 
@@ -40,7 +40,10 @@ def build_server(settings: Settings, http_client=None) -> FastMCP:
         ),
         auth=auth,
     )
-    mcp.add_middleware(GitHubAllowlistMiddleware(settings.allowed_github_logins))
+    if settings.auth_mode == "external":
+        mcp.add_middleware(SubjectAllowlistMiddleware(settings.allowed_subjects))
+    else:
+        mcp.add_middleware(GitHubAllowlistMiddleware(settings.allowed_github_logins))
 
     tools.register(mcp, GarminClient(settings.token_dir))
     routes.register(mcp, settings)
@@ -53,12 +56,18 @@ def main() -> None:
     )
     settings = load_settings()
 
-    if not settings.allowed_github_logins:
+    allowlist_env = (
+        "GARMIN_ALLOWED_SUBJECTS" if settings.auth_mode == "external" else "ALLOWED_GITHUB_LOGINS"
+    )
+    allowlist = (
+        settings.allowed_subjects if settings.auth_mode == "external"
+        else settings.allowed_github_logins
+    )
+    if not allowlist:
         # Fail loudly rather than serve health data to any GitHub account.
         raise SystemExit(
-            "ALLOWED_GITHUB_LOGINS is empty. Set it to the GitHub logins that "
-            "may use this server, otherwise the server is pointless: it would "
-            "deny everyone."
+            f"{allowlist_env} is empty. Set it to the accounts that may use "
+            "this server, otherwise the server is pointless: it would deny everyone."
         )
 
     mcp = build_server(settings)
