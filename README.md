@@ -129,9 +129,26 @@ Both then send you through GitHub to sign in.
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth app credentials |
 | `ALLOWED_GITHUB_LOGINS` | Comma-separated logins permitted to connect |
 | `JWT_SIGNING_KEY` | Stable key for client tokens; unset means clients are signed out on restart |
+| `HEALTH_TOKEN` | Secret for `GET /health/auth`; unset means the endpoint answers 503 `auth_error` to everyone |
 | `DATA_DIR` | Where Garmin tokens live (default `/data`) |
 | `GARMIN_EMAIL` / `GARMIN_PASSWORD` | Optional, only to pre-fill the interactive login |
 | `HOST` / `PORT` | Bind address (default `0.0.0.0:8000`) |
+
+## Health check
+
+`GET /health/auth` tells a monitor whether the Garmin session still works
+(the process answering on `/mcp` does not prove that). Send the header
+`X-Health-Token: $HEALTH_TOKEN`:
+
+| Response | Meaning |
+|---|---|
+| `200` `auth_ok` | a cheap authenticated Garmin call succeeded |
+| `503` `auth_expired` | tokens missing or rejected — re-run `garmin-mcp-auth` |
+| `503` `auth_error` | any other failure (Garmin down, rate limited), or `HEALTH_TOKEN` unset |
+| `401` | missing or wrong token (empty body) |
+
+The body never contains tokens, account names or upstream error text. The
+upstream result is cached for 60 s, so polling cannot hammer Garmin.
 
 ## Notes
 

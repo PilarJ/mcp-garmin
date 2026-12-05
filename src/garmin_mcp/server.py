@@ -39,8 +39,9 @@ def build_server(settings: Settings) -> FastMCP:
     )
     mcp.add_middleware(GitHubAllowlistMiddleware(settings.allowed_github_logins))
 
-    tools.register(mcp, GarminClient(settings.token_dir))
-    routes.register(mcp, settings)
+    client = GarminClient(settings.token_dir)
+    tools.register(mcp, client)
+    routes.register(mcp, settings, client)
     return mcp
 
 

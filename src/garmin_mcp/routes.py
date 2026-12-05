@@ -2,14 +2,40 @@
 
 from __future__ import annotations
 
+import hmac
+import time
+
 from fastmcp import FastMCP
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, Response
+from starlette.responses import HTMLResponse, PlainTextResponse, Response
 
+from .client import GarminClient
 from .settings import Settings
 
+HEALTH_CACHE_SECONDS = 60.0
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+
+def register(mcp: FastMCP, settings: Settings, client: GarminClient) -> None:
+    # (monotonic timestamp, status) of the last upstream check. Caching keeps
+    # the endpoint from being used to hammer Garmin (which rate-limits logins).
+    cached: tuple[float, str] | None = None
+
+    @mcp.custom_route("/health/auth", methods=["GET"])
+    async def health_auth(request: Request) -> Response:
+        nonlocal cached
+        expected = settings.health_token
+        if not expected:
+            return PlainTextResponse("auth_error", status_code=503)
+        supplied = request.headers.get("x-health-token", "")
+        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+            return Response(status_code=401)
+
+        now = time.monotonic()
+        if cached is None or now - cached[0] >= HEALTH_CACHE_SECONDS:
+            cached = (now, await client.check_auth())
+        status = cached[1]
+        return PlainTextResponse(status, status_code=200 if status == "auth_ok" else 503)
+
     @mcp.custom_route("/", methods=["GET", "POST"])
     async def index(request: Request) -> Response:
         """Say where the MCP endpoint actually is.
