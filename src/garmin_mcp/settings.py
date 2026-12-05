@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     # every client out.
     jwt_signing_key: str | None = Field(default=None, alias="JWT_SIGNING_KEY")
 
+    # Shared secret for GET /health/auth (X-Health-Token header). Unset means
+    # the endpoint answers 503 for everyone: it must never be open.
+    health_token: str | None = Field(default=None, alias="HEALTH_TOKEN")
+
     # Garmin OAuth tokens produced by the one-time `garmin-mcp-auth` run.
     data_dir: Path = Field(default=Path("/data"), alias="DATA_DIR")
 

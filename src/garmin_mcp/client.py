@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import anyio
-from garminconnect import Garmin
+from garminconnect import Garmin, GarminConnectAuthenticationError
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,9 @@ class GarminClient:
         except NotAuthorisedError:
             raise
         except Exception as exc:
-            logger.warning("Garmin call %s failed (%s); re-authenticating", method, exc)
+            logger.warning(
+                "Garmin call %s failed (%s); re-authenticating", method, type(exc).__name__
+            )
             async with self._lock:
                 self._api = None
                 self._profile_pk = None
@@ -83,6 +85,22 @@ class GarminClient:
             "Could not determine the Garmin profile id from user settings; "
             "pass user_profile_number explicitly."
         )
+
+    async def check_auth(self) -> str:
+        """Make one cheap authenticated call; return "auth_ok", "auth_expired" or "auth_error".
+
+        Never raises and never returns upstream error text, so the result is
+        safe to expose over the health endpoint.
+        """
+        try:
+            await self.call("get_userprofile_settings")
+        except (NotAuthorisedError, GarminConnectAuthenticationError):
+            return "auth_expired"
+        except Exception as exc:
+            # Exception class only: messages/tracebacks can carry upstream text.
+            logger.warning("Garmin health check failed (%s)", type(exc).__name__)
+            return "auth_error"
+        return "auth_ok"
 
     async def display_name(self) -> str | None:
         api = await self._session()
