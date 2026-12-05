@@ -57,7 +57,9 @@ class GarminClient:
         except NotAuthorisedError:
             raise
         except Exception as exc:
-            logger.warning("Garmin call %s failed (%s); re-authenticating", method, exc)
+            logger.warning(
+                "Garmin call %s failed (%s); re-authenticating", method, type(exc).__name__
+            )
             async with self._lock:
                 self._api = None
                 self._profile_pk = None
@@ -94,8 +96,9 @@ class GarminClient:
             await self.call("get_userprofile_settings")
         except (NotAuthorisedError, GarminConnectAuthenticationError):
             return "auth_expired"
-        except Exception:
-            logger.warning("Garmin health check failed", exc_info=True)
+        except Exception as exc:
+            # Exception class only: messages/tracebacks can carry upstream text.
+            logger.warning("Garmin health check failed (%s)", type(exc).__name__)
             return "auth_error"
         return "auth_ok"
 
