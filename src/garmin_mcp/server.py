@@ -8,22 +8,25 @@ from fastmcp import FastMCP
 from fastmcp.server.auth.providers.github import GitHubProvider
 
 from . import routes, tools
-from .auth import GitHubAllowlistMiddleware
+from .auth import GitHubAllowlistMiddleware, build_external_auth
 from .client import GarminClient
 from .settings import Settings, load_settings
 
 logger = logging.getLogger(__name__)
 
 
-def build_server(settings: Settings) -> FastMCP:
-    auth = GitHubProvider(
-        client_id=settings.github_client_id,
-        client_secret=settings.github_client_secret,
-        base_url=settings.base_url,
-        # Without a stable key, restarting the container invalidates every
-        # token FastMCP has issued and all clients must sign in again.
-        jwt_signing_key=settings.jwt_signing_key,
-    )
+def build_server(settings: Settings, http_client=None) -> FastMCP:
+    if settings.auth_mode == "external":
+        auth = build_external_auth(settings, http_client)
+    else:
+        auth = GitHubProvider(
+            client_id=settings.github_client_id,
+            client_secret=settings.github_client_secret,
+            base_url=settings.base_url,
+            # Without a stable key, restarting the container invalidates every
+            # token FastMCP has issued and all clients must sign in again.
+            jwt_signing_key=settings.jwt_signing_key,
+        )
 
     mcp = FastMCP(
         name="garmin",

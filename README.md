@@ -147,3 +147,14 @@ server-side are re-established once and the call retried.
 ## Licence
 
 MIT
+
+## Shared authorization server (AUTH_MODE=external)
+
+By default the server runs its own GitHub login (`AUTH_MODE=proxy`). With
+`AUTH_MODE=external` and `AUTH_ISSUER=https://auth.example.com` it only
+verifies RS256 JWTs from a shared authorization server (JWKS at
+`<issuer>/jwks.json`, issuer and audience `<BASE_URL>/mcp` checked) and
+advertises it through RFC 9728 protected resource metadata. A token issued for
+another server is rejected. `ALLOWED_GITHUB_LOGINS` still applies, using the
+`login` claim. Switch back with `AUTH_MODE=proxy`. Infrastructure lives in
+PilarJ/mcp-servers (`auth/`).

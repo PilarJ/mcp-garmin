@@ -9,11 +9,35 @@ from __future__ import annotations
 
 import logging
 
+import httpx
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 logger = logging.getLogger(__name__)
+
+
+def build_external_auth(settings, http_client: httpx.AsyncClient | None = None):
+    """Verify tokens from the shared authorization server; issue nothing here.
+
+    `audience` makes a token minted for another MCP server fail verification.
+    """
+    from fastmcp.server.auth import JWTVerifier, RemoteAuthProvider
+
+    verifier = JWTVerifier(
+        jwks_uri=f"{settings.auth_issuer}/jwks.json",
+        issuer=settings.auth_issuer,
+        audience=settings.auth_audience,
+        algorithm="RS256",
+        base_url=settings.base_url,
+        http_client=http_client,
+    )
+    return RemoteAuthProvider(
+        token_verifier=verifier,
+        authorization_servers=[settings.auth_issuer],
+        base_url=settings.base_url,
+        resource_name="garmin",
+    )
 
 
 class GitHubAllowlistMiddleware(Middleware):
